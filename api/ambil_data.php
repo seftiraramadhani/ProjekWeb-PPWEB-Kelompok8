@@ -12,11 +12,16 @@ if (!isset($_SESSION['username'])) {
   balas(401, ['ok'=>false, 'pesan'=>'Silakan masuk dulu.']);
 }
 
+$semua = isset($_GET['semua']);   // ?semua=1 -> hasil terbaru per jenis
+
 $kosong = ['ok'=>true, 'tamu'=>false, 'sesi'=>null, 'urutan_dari'=>null,
            'jumlah_kelompok'=>0, 'jumlah_anggota'=>0, 'kelompok'=>[]];
 
 // Tamu tidak punya data tersimpan
 if (!empty($_SESSION['tamu'])) {
+  if ($semua) {
+    balas(200, ['ok'=>true, 'tamu'=>true, 'putar'=>null, 'gacha'=>null, 'detektif'=>null]);
+  }
   $kosong['tamu'] = true;
   balas(200, $kosong);
 }
@@ -30,6 +35,14 @@ function sesiTerbaru($pdo, $userId, $gacha) {
   $q = $pdo->prepare("SELECT id, jenis, created_at FROM sesi_spin
                       WHERE user_id = ? AND jenis $op 'gacha' ORDER BY id DESC LIMIT 1");
   $q->execute([$userId]);
+  return $q->fetch() ?: null;
+}
+
+// Sesi terbaru untuk satu jenis tertentu (putar, gacha, atau detektif)
+function sesiJenis($pdo, $userId, $jenis) {
+  $q = $pdo->prepare("SELECT id, jenis, created_at FROM sesi_spin
+                      WHERE user_id = ? AND jenis = ? ORDER BY id DESC LIMIT 1");
+  $q->execute([$userId, $jenis]);
   return $q->fetch() ?: null;
 }
 
@@ -55,25 +68,60 @@ function infoSesi($s) {
   return ['id'=>(int)$s['id'], 'jenis'=>$s['jenis'], 'waktu'=>$s['created_at']];
 }
 
+// Urut menurut urutan tampil (yang belum punya urutan di paling bawah)
+function urutkan($kel) {
+  $daftar = array_values($kel);
+  usort($daftar, function ($a, $b) {
+    $ua = $a['urutan'] ?? PHP_INT_MAX;
+    $ub = $b['urutan'] ?? PHP_INT_MAX;
+    return $ua <=> $ub ?: strnatcmp($a['nama'], $b['nama']);
+  });
+  return $daftar;
+}
+
+// Satu sesi menjadi satu paket data. Kalau sesinya tidak ada: null.
+function rakitSesi($pdo, $sesi) {
+  if (!$sesi) return null;
+  $daftar = urutkan(bacaKelompok($pdo, $sesi['id']));
+  $jumlahAnggota = 0;
+  foreach ($daftar as $k) $jumlahAnggota += count($k['anggota']);
+  return [
+    'sesi'            => infoSesi($sesi),
+    'jumlah_kelompok' => count($daftar),
+    'jumlah_anggota'  => $jumlahAnggota,
+    'kelompok'        => $daftar,
+  ];
+}
+
 try {
+  // Mode baru: hasil terbaru per jenis, tanpa penggabungan
+  if ($semua) {
+    balas(200, [
+      'ok'       => true,
+      'tamu'     => false,
+      'putar'    => rakitSesi($pdo, sesiJenis($pdo, $userId, 'putar')),
+      'gacha'    => rakitSesi($pdo, sesiJenis($pdo, $userId, 'gacha')),
+      'detektif' => rakitSesi($pdo, sesiJenis($pdo, $userId, 'detektif')),
+    ]);
+  }
+
+  // Mode lama (tidak diubah): tampilan gabungan atau satu sesi tertentu
   $urutanDari = null;
 
   if ($sesiId > 0) {
-    // Sesi tertentu: tampilkan apa adanya, tanpa penggabungan
     $q = $pdo->prepare("SELECT id, jenis, created_at FROM sesi_spin WHERE id = ? AND user_id = ?");
     $q->execute([$sesiId, $userId]);
     $utama = $q->fetch() ?: null;
     if (!$utama) balas(200, $kosong);
     $kel = bacaKelompok($pdo, $utama['id']);
   } else {
-    $anggotaSesi = sesiTerbaru($pdo, $userId, false);   // Spin Putar atau Detektif
-    $gachaSesi   = sesiTerbaru($pdo, $userId, true);    // Gacha
+    $anggotaSesi = sesiTerbaru($pdo, $userId, false);
+    $gachaSesi   = sesiTerbaru($pdo, $userId, true);
     $utama = $anggotaSesi ?: $gachaSesi;
     if (!$utama) balas(200, $kosong);
 
     $kel = bacaKelompok($pdo, $utama['id']);
 
-    // Ada anggota dari sesi lain dan ada gacha: urutan tampil diambil dari gacha
     if ($anggotaSesi && $gachaSesi) {
       foreach ($kel as &$k) { $k['urutan'] = null; }
       unset($k);
@@ -88,14 +136,7 @@ try {
     }
   }
 
-  // Urut menurut urutan tampil (yang belum punya urutan di paling bawah)
-  $daftar = array_values($kel);
-  usort($daftar, function ($a, $b) {
-    $ua = $a['urutan'] ?? PHP_INT_MAX;
-    $ub = $b['urutan'] ?? PHP_INT_MAX;
-    return $ua <=> $ub ?: strnatcmp($a['nama'], $b['nama']);
-  });
-
+  $daftar = urutkan($kel);
   $jumlahAnggota = 0;
   foreach ($daftar as $k) $jumlahAnggota += count($k['anggota']);
 
