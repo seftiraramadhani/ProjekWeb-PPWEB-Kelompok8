@@ -5,22 +5,53 @@
   const PALETTE = ["#ff8f8f", "#ffd36a", "#7ee2d6", "#8fb3ff", "#c8a8ff", "#ffb27d"];
   const STORE = "sk_gacha_state";
   const MAX_GROUPS = 30;
-  const DEFAULT_GROUPS = () => ["Kelompok 1", "Kelompok 2", "Kelompok 3", "Kelompok 4"];
+  const SPIN_STORE = "sk_spin_state";   // simpanan milik halaman Spin Putar
   const colorOfNum = (n) => PALETTE[(n - 1) % PALETTE.length];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  const state = { groups: DEFAULT_GROUPS(), noRepeat: true, result: {}, picks: 0, last: null, spinning: false };
+  // spinG = jumlah kelompok Spin yang dipakai terakhir kali (null = daftar belum pernah diambil dari Spin)
+  const state = { groups: [], spinG: null, noRepeat: true, result: {}, picks: 0, last: null, spinning: false };
 
   /* ---------- simpan sementara di browser ---------- */
   function persist() {
-    try { localStorage.setItem(STORE, JSON.stringify({ groups: state.groups, noRepeat: state.noRepeat, result: state.result, picks: state.picks, last: state.last })); } catch (e) {}
+    try { localStorage.setItem(STORE, JSON.stringify({ groups: state.groups, spinG: state.spinG, noRepeat: state.noRepeat, result: state.result, picks: state.picks, last: state.last })); } catch (e) {}
   }
   function restore() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE));
-      if (s && Array.isArray(s.groups) && s.groups.length) Object.assign(state, { groups: s.groups, noRepeat: s.noRepeat !== false, result: s.result || {}, picks: s.picks || 0, last: s.last || null });
+      if (s && Array.isArray(s.groups)) Object.assign(state, { groups: s.groups, spinG: Number.isInteger(s.spinG) ? s.spinG : null, noRepeat: s.noRepeat !== false, result: s.result || {}, picks: s.picks || 0, last: s.last || null });
     } catch (e) {}
+  }
+
+  /* ---------- kelompok dari Spin Putar ---------- */
+  // Spin dianggap "sudah diputar" kalau ada nama yang sudah terbagi (atau sudah ada pemenang di mode bebas).
+  function readSpin() {
+    try {
+      const s = JSON.parse(localStorage.getItem(SPIN_STORE));
+      if (!s) return null;
+      const ran = (Array.isArray(s.groups) && s.groups.flat().length > 0) || !!s.last;
+      if (!ran) return null;
+      const names = Array.isArray(s.names) ? s.names.length : 0;
+      let G = parseInt(s.G, 10) || 0;
+      if (names >= 2) G = Math.min(G, names);
+      return G >= 1 ? { G: Math.min(G, MAX_GROUPS) } : null;
+    } catch (e) { return null; }
+  }
+  const drawn = () => Object.keys(state.result).length > 0 || state.picks > 0;
+  function loadFromSpin() {            // daftar = Kelompok 1..G sesuai Spin
+    const sp = readSpin(); if (!sp) return false;
+    state.groups = Array.from({ length: sp.G }, (_, i) => `Kelompok ${i + 1}`);
+    state.spinG = sp.G;
+    return true;
+  }
+  // Selama belum ditarik, daftar mengikuti Spin terbaru. Perubahan manual dipertahankan
+  // sampai jumlah kelompok di Spin berubah. Setelah ditarik, daftar terkunci.
+  function syncWithSpin() {
+    if (drawn() || state.spinning) return false;
+    const sp = readSpin();
+    if (!sp || sp.G === state.spinG) return false;
+    return loadFromSpin();
   }
 
   /* ---------- turunan data ---------- */
@@ -151,6 +182,21 @@
     slot.appendChild(d);
   }
 
+  function renderSpinInfo() {
+    const box = $("spinInfo"), sp = readSpin();
+    box.className = "spin-info " + (sp ? "ok" : "kosong");
+    if (sp && state.spinG === sp.G) {
+      const manual = N() !== sp.G ? " · daftar sudah diubah manual" : "";
+      box.innerHTML = `<b>Dari Spin Putar</b> ${sp.G} kelompok${manual}`;
+    } else if (sp) {
+      box.innerHTML = `<b>Spin Putar sudah diputar</b> (${sp.G} kelompok). Tekan <i>Reset hasil</i> untuk memakainya.`;
+    } else if (N() === 0) {
+      box.innerHTML = `<b>Belum ada hasil Spin Putar.</b> Gacha mengambil kelompok dari Spin Putar. <a href="../spin/">Putar dulu di sini</a>, atau tambahkan kelompok manual.`;
+    } else {
+      box.innerHTML = `<b>Daftar manual.</b> Belum ada hasil Spin Putar yang bisa dipakai. <a href="../spin/">Buka Spin Putar</a>`;
+    }
+  }
+
   let lastRenderedNums = new Set();
   function render(freshNum) {
     const locked = started() || state.spinning;
@@ -166,6 +212,7 @@
     $("noRepeat").checked = state.noRepeat;
     $("noRepeat").disabled = locked;
     $("lockHint").hidden = !started();
+    renderSpinInfo();
 
     const cur = currentGroup();
     let status;
@@ -268,21 +315,37 @@
     rebuildBalls(); render();
   });
   $("noRepeat").addEventListener("change", (e) => { state.noRepeat = e.target.checked; clearResult(); render(); });
-  $("resetResult").addEventListener("click", () => { if (state.spinning) return; clearResult(); render(); });
+  $("resetResult").addEventListener("click", () => {
+    if (state.spinning) return;
+    const fromSpin = loadFromSpin();        // Reset hasil memuat ulang daftar dari Spin
+    clearResult(); render();
+    if (fromSpin) toast(`Daftar dimuat ulang dari Spin: ${N()} kelompok`);
+  });
   $("resetAll").addEventListener("click", () => {
     if (state.spinning) return;
-    if (!confirm("Kembalikan daftar ke 4 kelompok awal dan hapus hasil?")) return;
-    state.groups = DEFAULT_GROUPS(); clearResult(); render();
+    if (!confirm("Muat ulang daftar dari hasil Spin Putar dan hapus hasil undian?")) return;
+    if (!loadFromSpin()) { state.groups = []; state.spinG = null; }   // belum ada Spin: daftar dikosongkan
+    clearResult(); render();
   });
   $("pullBtn").addEventListener("click", pull);
   $("knob").addEventListener("click", pull);
   $("saveBtn").addEventListener("click", save);
 
   restore();
+  const synced = syncWithSpin();
   rebuildBalls();
   if (state.last) {
     setResult("Nomor urut tampil", state.last.num, `${state.last.group} tampil ke-${state.last.num}`, false);
     if (state.noRepeat) dropBall(state.last.num);
   }
   render();
+  if (synced) toast(`Daftar diambil dari Spin Putar: ${N()} kelompok`);
+
+  // Kalau Spin diubah di tab lain atau halaman ini kembali dibuka, ikuti Spin terbaru (selama belum ditarik).
+  function resync() {
+    if (syncWithSpin()) { rebuildBalls(); render(); toast(`Daftar mengikuti Spin terbaru: ${N()} kelompok`); }
+    else renderSpinInfo();
+  }
+  window.addEventListener("storage", (e) => { if (e.key === SPIN_STORE) resync(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) resync(); });
 })();

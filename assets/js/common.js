@@ -22,10 +22,38 @@ const SK = {
     }
   },
 
-  // Keluar: panggil api/logout.php (POST), lalu kembali ke halaman Go.
+  // Penjagaan halaman: belum punya sesi -> langsung ke login/. Tamu lolos (guest.php membuat sesi).
+  // Dipasang di beranda, spin, gacha, detektif, data lewat <script>SK.jaga();</script>.
+  sesi() {
+    if (!SK._sesi) {
+      SK._sesi = fetch(SK.base + "api/cek_sesi.php", { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.json() : { login: false }))
+        .catch(() => ({ login: false }));
+    }
+    return SK._sesi;
+  },
+  async jaga() {
+    const s = await SK.sesi();
+    if (!s.login) location.replace(SK.base + "login/");
+    return s;
+  },
+
+  // Keluar: panggil api/logout.php (POST), bersihkan penyimpanan browser (sk_*), lalu kembali ke halaman Go.
   async logout() {
     try { await fetch(SK.base + "api/logout.php", { method: "POST", credentials: "same-origin" }); } catch (e) {}
+    SK.bersihkan();
     location.href = SK.base + "index.html";
+  },
+
+  // Hapus semua penyimpanan browser milik aplikasi (kunci berawalan sk_), kecuali pengaturan suara dan sk_user.
+  // Dipakai Exit supaya daftar nama, hasil Spin, dan hasil Gacha tidak terbawa ke pengguna berikutnya.
+  bersihkan() {
+    try {
+      const simpan = ["sk_sound", "sk_user"];
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("sk_") && !simpan.includes(k))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch (e) {}
   },
 
   soundOn() {
@@ -35,6 +63,8 @@ const SK = {
     try { localStorage.setItem("sk_sound", on ? "on" : "off"); } catch (e) {}
   },
 };
+
+SK.keluar = SK.logout; // nama lain, sama dengan logout()
 
 const ICON = {
   dots: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg>',

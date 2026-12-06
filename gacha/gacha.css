@@ -34,6 +34,15 @@
 @keyframes fall { to { transform: translate(var(--dx), 105vh) rotate(var(--r)); opacity: .9; } }
 @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } }
 
+/* ---------- sumber daftar: Spin Putar ---------- */
+.spin-info { margin-top: 16px; padding: 11px 14px; border-radius: 14px; font-size: .8rem; line-height: 1.45; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); animation: pop .3s ease; }
+.spin-info b { font-weight: 800; }
+.spin-info.ok { border-color: rgba(255, 107, 107, .5); background: rgba(255, 107, 107, .1); }
+.spin-info.ok b::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--coral); vertical-align: 0; }
+.spin-info.kosong { border-style: dashed; border-color: rgba(255, 201, 60, .55); background: rgba(255, 201, 60, .08); }
+.spin-info a { color: var(--yellow); font-weight: 700; text-underline-offset: 3px; }
+.chips:empty::before { content: "Daftar kelompok masih kosong"; color: var(--text-soft); font-size: .8rem; font-style: italic; opacity: .8; }
+
 /* ---------- mesin gacha ---------- */
 .gacha { width: min(100%, 300px); margin: 0 auto 30px; position: relative; }
 .globe-wrap { aspect-ratio: 1; position: relative; z-index: 1; }
