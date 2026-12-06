@@ -17,25 +17,14 @@
     <section class="dt-hero">
       <p class="dt-eyebrow">Hasil tersimpan</p>
       <h1>Data Kelompok</h1>
-      <p class="dt-sub">Siapa ada di kelompok berapa, dan kelompok mana tampil lebih dulu.</p>
+      <p class="dt-sub">Hasil terakhir dari Spin Putar, Spin Gacha, dan Detektif. Klik judul bagian untuk melipatnya.</p>
     </section>
 
-    <section class="dt-stats" aria-label="Ringkasan">
-      <div class="card"><span class="muted">Jumlah kelompok</span><strong id="stKelompok">0</strong></div>
-      <div class="card"><span class="muted">Jumlah anggota</span><strong id="stAnggota">0</strong></div>
-      <div class="card"><span class="muted">Tampil pertama</span><strong class="kuning" id="stPertama">-</strong></div>
-    </section>
+    <!-- Pesan memuat / galat / mode tamu (diisi data.js) -->
+    <p class="card muted dt-pesan" id="pesan" aria-live="polite">Memuat data...</p>
 
-    <section class="card dt-tabel">
-      <div class="dt-kepala"><span>Urutan tampil</span><span>Kelompok</span><span>Anggota</span></div>
-      <div id="baris"></div>
-      <p class="muted dt-pesan" id="pesan" aria-live="polite">Memuat data...</p>
-      <div class="dt-cta">
-        <a class="btn-pill" href="../spin/">Spin Putar</a>
-        <a class="btn-ghost" href="../gacha/">Spin Gacha</a>
-        <a class="btn-ghost" href="../detektif/">Detektif</a>
-      </div>
-    </section>
+    <!-- Tiga bagian (.dt-bagian) dibuat oleh data.js: Spin Putar, Gacha, Detektif -->
+    <div class="dt-bagian-wadah" id="bagian"></div>
 
     <div class="dt-aksi">
       <button class="btn-ghost danger" id="btnHapus" type="button">Hapus semua data</button>
@@ -44,6 +33,8 @@
   </div>
 
   <script src="../assets/js/common.js"></script>
+  <script>SK.jaga();</script>
   <script src="data.js"></script>
+  <script src="efek.js"></script>
 </body>
 </html>
