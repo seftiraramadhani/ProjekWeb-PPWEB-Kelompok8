@@ -38,13 +38,22 @@ const SK = {
     return s;
   },
 
-  // Keluar: panggil api/logout.php (POST), bersihkan sisa data di browser, lalu kembali ke halaman Go.
+  // Keluar: panggil api/logout.php (POST), bersihkan penyimpanan browser (sk_*), lalu kembali ke halaman Go.
   async logout() {
     try { await fetch(SK.base + "api/logout.php", { method: "POST", credentials: "same-origin" }); } catch (e) {}
-    try {
-      ["sk_spin_state", "sk_gacha_state", "sk_last_result", "sk_last_result_gacha"].forEach((k) => localStorage.removeItem(k));
-    } catch (e) {}
+    SK.bersihkan();
     location.href = SK.base + "index.html";
+  },
+
+  // Hapus semua penyimpanan browser milik aplikasi (kunci berawalan sk_), kecuali pengaturan suara dan sk_user.
+  // Dipakai Exit supaya daftar nama, hasil Spin, dan hasil Gacha tidak terbawa ke pengguna berikutnya.
+  bersihkan() {
+    try {
+      const simpan = ["sk_sound", "sk_user"];
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("sk_") && !simpan.includes(k))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch (e) {}
   },
 
   soundOn() {
